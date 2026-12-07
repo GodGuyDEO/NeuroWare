@@ -1,0 +1,27 @@
+# Build artifacts & test binaries
+/tmp/
+nw-*
+bin/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# GGUF models (large, downloaded separately)
+models/
+
+# benchmark results (regenerable)
+results/
+
+# venv reference (huge)
+.venv-reference/
+
+# agent diary (not part of the distributed project)
+AGENT-PROJECT-PROMPT.md
+PROGRESS-LOG.md
+MANIFEST.md5
+
+# editor
+*.swp

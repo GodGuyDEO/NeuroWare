@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuroware"
+version = "0.1.0"
+description = "Inference planning and distribution for sub-optimal and legacy hardware"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "NeuroWare contributors" }]
+keywords = ["llm", "inference", "llama.cpp", "gguf", "legacy-hardware", "edge"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.scripts]
+neuroware = "neuroware.cli:main"
+
+[tool.setuptools]
+packages = ["neuroware"]

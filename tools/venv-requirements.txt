@@ -1,0 +1,11 @@
+glcontext==3.1.0
+ml_dtypes==0.6.0
+moderngl==5.13.0
+numpy==2.5.4
+onnx==1.23.2
+platformdirs==4.14.5
+protobuf==7.36.2
+pyopencl==2026.1.5
+pytools==2026.1.1
+siphash24==1.9
+typing_extensions==4.16.0
