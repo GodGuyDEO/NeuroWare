@@ -379,7 +379,6 @@ See the `neuroware-engine` skill. The short list:
 | `~/neuroware-test/docs/venv-guide.md` | the carried Python environment: what, why, how |
 | `~/neuroware-test/results/engine-bench-debian-host.json` | this host's baseline |
 | `~/neuroware-test/core/build_win.bat` | MSVC build + run on Windows (finds vcvars64, builds to `%TEMP%\nw-build`) |
-| `/mnt/usb/NeuroWare-dev/.venv-reference/` | carried Python environment; repair with `tools/venv-reference.sh` |
-| `/mnt/usb/NeuroWare-dev/` | portable dev tree; `sudo` to write, `md5sum -c MANIFEST.md5` to verify |
+| `NeuroWare/.venv-reference/` | carried Python environment; repair with `tools/venv-reference.sh` |
 | `~/neuroware-test/backend/` | the ggml backend plugin (reference only, not used at run time) |
 | `~/llm/llama.cpp` | reference checkout; only `core/build_ref.sh` compiles any of it |

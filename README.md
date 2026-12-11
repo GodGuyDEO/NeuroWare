@@ -33,30 +33,29 @@ it fits the hardware instead of fighting it.
 neuroware-probe      hardware capability profile  (neuroware.profile/2)
 neuroware-tiers      profile + GGUF model     ->  memory-tier placement (neuroware.placement/1)
 neuroware-dispatch   profile + GGUF model     ->  launch plan (neuroware.plan/2)
-neuroware-core       the inference engine (NeuroWare's own; see core/ and docs/engine.md)
+neuroware-core       the inference engine (separate `NeuroWare-Engine` repo; see docs/engine.md)
 neuroware-serve      model serving layer (later)
 neuroware-finetune   quant + LoRA recipes (later)
 neuroware-exotic     plugin backends for odd silicon (later)
 ```
 
-The base system is `probe` + `dispatch` + a CLI, plus `core/` — NeuroWare's own
-inference engine. The engine reads GGUF itself, keeps its own KV cache and runs
-its own forward pass; it has no build-time or runtime dependency on llama.cpp.
+The base system is `probe` + `dispatch` + a CLI. The inference engine is
+NeuroWare's own and lives in the separate `NeuroWare-Engine` repository (C++,
+same project): it reads GGUF itself, keeps its own KV cache and runs its own
+forward pass, and has no build-time or runtime dependency on llama.cpp. This
+repository is the planning layer.
 
-llama.cpp appears in this repository in exactly two roles:
-
-- **as a test oracle.** `core/ggml_ref.cpp` compiles ggml's own `ggml-quants.c`
-  and diffs our dequantization against it, element by element, on real model
-  bytes. That is the only place ggml code is built, and it is never linked into
-  the engine.
-- **as a reference for the planning layer.** `docs/llama-cpp-internals.md` maps
-  the seams the planner reasons about, and `backend/` holds the ggml backend
-  plugin that was used to validate the shader kernels before they were
-  reimplemented behind our own interface.
+llama.cpp appears in the project in one functional role: as a dequantization
+oracle inside the engine. `core/ggml_ref.cpp` (in `NeuroWare-Engine`) compiles
+ggml's own `ggml-quants.c` and diffs our dequantization against it, element by
+element, on real model bytes. That is the only place ggml code is built, and it
+is never linked into the engine. The planning layer's relationship to llama.cpp
+is documented, not coded: `docs/llama-cpp-internals.md` maps the seams the
+planner reasons about against a pinned checkout.
 
 Earlier revisions vendored llama.cpp as the runtime. That is no longer the
-case: the runtime is `core/`, and the engine's kernels are verified against
-ggml rather than borrowed from it.
+case: the engine's kernels are verified against ggml rather than borrowed from
+it, and this repository carries no engine or ggml code.
 
 ## Install
 
@@ -70,37 +69,33 @@ python -m neuroware --version
 Point it at a llama.cpp binary with `NEUROWARE_LLAMA_BIN`, or drop `llama-cli`
 into `bin/` next to this README.
 
-### The engine (`core/`)
+### The engine (`NeuroWare-Engine`)
 
-C++17, standard library only — no GL headers, no third-party libraries. GL and
-EGL entry points are resolved with `dlopen` at run time, so it builds on a
-machine with no GL development package and reports a clean "unavailable" rather
-than failing to compile.
-
-```bash
-g++ -std=c++17 -O2 -I core core/bench.cpp core/engine.cpp -o /tmp/nw-bench -ldl
-core/build.sh models/<model>.gguf        # correctness, both devices
-```
+The C++ engine is in the separate `NeuroWare-Engine` repository: C++17,
+standard library only, no GL headers or third-party libraries, with GL/EGL
+resolved by `dlopen` at run time so it builds without a GL development package
+and reports a clean "unavailable" rather than failing to compile. Build and
+test it there — see its README for the exact commands.
 
 ### Reference virtualenv
 
-The USB stick carries a known-good environment at `.venv-reference/` (CPython
-3.13.5 + numpy, moderngl, pyopencl, onnx). You need it only for the accelerator
-probes — the planning layer and the engine run on a bare interpreter.
+The accelerator probes need numpy, moderngl, pyopencl and onnx. A known-good
+environment is carried in `.venv-reference/` (CPython 3.13.5, x86-64, ~121 MB);
+the planning layer and the engine run on a bare interpreter.
 
 A venv is **not** relocatable: it records absolute paths in `pyvenv.cfg`, in the
 `bin/python3` symlink and in every shebang under `bin/`, and its compiled
-extensions are tied to CPython 3.13 / x86-64. Copy it off the stick, then
+extensions are tied to CPython 3.13 / x86-64. Copy it where you need it, then
 repair it:
 
 ```bash
-cp -R /mnt/usb/NeuroWare-dev/.venv-reference ~/NeuroWare-dev/.venv-reference
-sh ~/NeuroWare-dev/tools/venv-reference.sh ~/NeuroWare-dev/.venv-reference
-~/NeuroWare-dev/.venv-reference/bin/python -m unittest discover -s tests -q
+cp -R .venv-reference /path/to/workspace/.venv-reference
+sh tools/venv-reference.sh /path/to/workspace/.venv-reference
+/path/to/workspace/.venv-reference/bin/python -m unittest discover -s tests -q
 ```
 
 See **`docs/venv-guide.md`** for what is inside, why a verbatim copy breaks, and
-what to do on a target with a different Python or architecture.
+how to rebuild it on a target with a different Python architecture.
 
 ## Usage
 
@@ -243,10 +238,9 @@ skipped silently. Protocol and record layout: `docs/machine-test-protocol.md`.
 ## Roadmap
 
 1. **Base** (this) - probe, GGUF reader, dispatcher, CLI.
-2. **Engine** - `core/`: GGUF loader, quant kernels, CPU + GL compute-shader
-   devices. Weights and their GEMV are done and verified; the remaining
-   forward-pass ops (norm, softmax, RoPE, attention, MLP) and the KV cache are
-   next.
+2. **Engine** (separate `NeuroWare-Engine` repo) - done: GGUF loader, quant
+   kernels, CPU/GL/OpenCL devices, weights + GEMV, and the full forward pass
+   with a windowed KV cache.
 3. **Scheduler** - FlexGen/PowerInfer-style dynamic and neuron-level offload for
    the 8-16 GB VRAM band, where static `-ngl` leaves performance on the table.
    *(the static tier planner that feeds it is done: `neuroware tiers`)*

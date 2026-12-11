@@ -88,8 +88,7 @@ Beyond the sweep outputs, a record is only useful with:
 
 ## Sending results back
 
-Copy the `results/sweep-*/` directory back to the Aurora R4 (the USB stick is the
-usual route) and they get folded into `results/shader-paths-*.json`,
+Copy the `results/sweep-*/` directory back to the Aurora R4 and they get folded into `results/shader-paths-*.json`,
 `results/precision-paths.json` and the docs' tables.
 
 If a machine cannot run the sweep at all, send `env.txt` — the GL version alone

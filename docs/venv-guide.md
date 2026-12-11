@@ -1,10 +1,10 @@
 # The reference `.venv`
 
-A known-good Python environment, carried on the stick so a new machine can run
+A known-good Python environment, carried in the repo so a new machine can run
 the accelerator probes without a network install. It lives at
 
 ```
-/mnt/usb/NeuroWare-dev/.venv-reference/
+.venv-reference/
 ```
 
 Read this before copying it anywhere — a venv is **not** relocatable by default,
@@ -50,19 +50,19 @@ platform tie:
    `moderngl/mgl…so`). A different minor version or architecture needs a
    rebuild, not a copy.
 
-Plus one property of the **stick**: exFAT cannot store symlinks at all, so a
-copy made on the stick is missing `bin/python*` and `lib64` entirely. That is
+One property of some filesystems: exFAT cannot store symlinks at all, so a
+copy made on one is missing `bin/python*` and `lib64` entirely. That is
 expected and is repaired by the script below.
 
 ## Using it on a new machine
 
 ```sh
-# 1. copy it off the stick to a real filesystem (the stick is only the carrier)
-cp -R /mnt/usb/NeuroWare-dev/.venv-reference ~/NeuroWare-dev/.venv-reference
+# 1. copy it to a real filesystem
+cp -R .venv-reference ~/NeuroWare-dev/.venv-reference
 
 # 2. repair it: retargets bin/python*, rewrites the shebangs and pyvenv.cfg,
 #    recreates lib64, then proves the result by importing the packages
-sh ~/NeuroWare-dev/tools/venv-reference.sh ~/NeuroWare-dev/.venv-reference
+sh tools/venv-reference.sh ~/NeuroWare-dev/.venv-reference
 
 # 3. use it
 cd ~/NeuroWare-dev
@@ -109,7 +109,7 @@ interpreter or architecture differs — see above.
 
 - **Do not** use the reference copy as a live development venv on the original
   machine. Keep it read-only-ish and build a fresh `.venv` for real work.
-- The venv is ~121 MB. Copying to the stick takes on the order of a minute
-  (USB 2.0, ~10 MB/s).
-- The stick's `README-USB.md` covers the exFAT quirks: write with `sudo`, no
-  `chmod`/`chown`, unmount before unplugging.
+- The venv is ~121 MB; a copy takes on the order of a minute over a typical
+  connection.
+- If your target filesystem cannot store symlinks (FAT/exFAT), the repair script
+  recreates `bin/python*` and `lib64`; do it before relying on the copy.
