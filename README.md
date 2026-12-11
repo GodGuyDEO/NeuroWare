@@ -1,5 +1,7 @@
 # NeuroWare
 
+![NeuroWare banner](assets/banner.png)
+
 Inference planning and distribution for **sub-optimal and legacy hardware**.
 
 ## What we are actually testing
