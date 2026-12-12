@@ -2,6 +2,7 @@
 
     neuroware probe                 # print this machine's capability profile
     neuroware plan -m model.gguf    # print the launch plan
+    neuroware browse -m model.gguf --storage-bench summary.json
     neuroware run  -m model.gguf    # print the plan, then execute it
 
 Set NEUROWARE_LLAMA_BIN to point at a llama.cpp ``llama-cli`` binary, or drop
@@ -21,6 +22,7 @@ from typing import Any
 from . import __version__
 from .bandwidth import format_bandwidth, measure_bandwidth, predict_decode_tps
 from .bench import format_bench, run_bench
+from .browser import evaluate_model, format_browser, load_storage_bench
 from .dispatch import format_plan, plan
 from .functions import format_functions, functions_info
 from .gguf import read_metadata
@@ -255,6 +257,64 @@ def _cmd_tiers(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_browse(args: argparse.Namespace) -> int:
+    try:
+        storage = load_storage_bench(args.storage_bench)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"browse: {exc}", file=sys.stderr)
+        return 2
+
+    model = _read_model(args.model)
+    if model is None:
+        return 2
+
+    plan_result = None
+    plan_error = None
+    try:
+        profile = probe()
+        functions = functions_info(profile)
+        plan_result = plan(
+            profile,
+            model,
+            ctx=args.ctx,
+            cache_type=args.cache_type,
+            functions=functions,
+        )
+    except Exception as exc:  # the storage verdict must survive a plan failure
+        plan_error = str(exc)
+
+    effective_ctx = (
+        args.ctx
+        or (plan_result or {}).get("context")
+        or model.get("context_length")
+        or 4096
+    )
+    report = evaluate_model(
+        model,
+        storage,
+        ctx=effective_ctx,
+        cache_type=args.cache_type,
+        verify_model=args.verify_model,
+        resident_host_plan=plan_result,
+    )
+    if plan_error:
+        report["warnings"].append(f"resident/host plan unavailable: {plan_error}")
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(format_browser(report))
+        if plan_error:
+            print(f"\n  note: resident/host plan unavailable: {plan_error}")
+
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump(report, fh, indent=2)
+        if not args.json:
+            print(f"\n  written to {args.out}")
+    return 0
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     profile = probe()
     functions = functions_info(profile)
@@ -359,6 +419,24 @@ def build_parser() -> argparse.ArgumentParser:
                          help="measure tier bandwidth first, making the offload decision conditional on it")
     p_tiers.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     p_tiers.set_defaults(func=_cmd_tiers)
+
+    p_browse = sub.add_parser(
+        "browse",
+        help="phase 1: one local GGUF vs a recorded Stage 0 storage bench (decline-aware)",
+    )
+    p_browse.add_argument("-m", "--model", required=True, help="path to a GGUF model")
+    p_browse.add_argument("--storage-bench", required=True, metavar="SUMMARY_JSON",
+                         help="Stage 0 final summary.json from the storage micro-benchmark")
+    p_browse.add_argument("--ctx", type=int, default=4096,
+                         help="context length for the resident/host plan (default: 4096)")
+    p_browse.add_argument("--cache-type", default="f16",
+                         choices=["f16", "bf16", "q8_0", "q4_0"],
+                         help="KV cache element type for the plan (default: f16)")
+    p_browse.add_argument("--verify-model", action="store_true",
+                         help="SHA-256 the model and compare it with the bench fingerprint")
+    p_browse.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    p_browse.add_argument("--out", metavar="FILE", help="also write the JSON report to FILE")
+    p_browse.set_defaults(func=_cmd_browse)
 
     p_run = sub.add_parser("run", help="compute the plan, then execute it")
     add_plan_args(p_run)

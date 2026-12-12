@@ -33,6 +33,7 @@ it fits the hardware instead of fighting it.
 neuroware-probe      hardware capability profile  (neuroware.profile/2)
 neuroware-tiers      profile + GGUF model     ->  memory-tier placement (neuroware.placement/1)
 neuroware-dispatch   profile + GGUF model     ->  launch plan (neuroware.plan/2)
+neuroware-browser    GGUF + Stage 0 bench      ->  decline-aware storage verdict (neuroware.browser/1)
 neuroware-core       the inference engine (separate `NeuroWare-Engine` repo; see docs/engine.md)
 neuroware-serve      model serving layer (later)
 neuroware-finetune   quant + LoRA recipes (later)
@@ -116,6 +117,11 @@ python -m neuroware bandwidth -m models/LFM3-1.7B-Q4_K_M.gguf
 # Benchmark every path this machine has, and get a verdict
 python -m neuroware bench --out bench-this-machine.json
 
+# Phase 1 browser: one GGUF against a recorded Stage 0 storage bench
+python -m neuroware browse \
+  -m models/qwen2.5-0.5b-instruct-q4_k_m.gguf \
+  --storage-bench ../runs/storage_bench/20261212/summary.json
+
 # Does promoting frequently-used experts into VRAM actually pay off?
 python -m neuroware promote -t imatrix.gguf -m models/OLMoE-1B-7B-Q4_K_M.gguf --vram-gb 3
 
@@ -150,6 +156,30 @@ Q4 GEMV kernel that unpacks and multiplies — each with its method recorded, an
 emits a single JSON report (`neuroware.bench/1`) that can be diffed between
 machines. Run it on any box to answer "what can this thing actually do" instead
 of guessing from its specifications.
+
+`browse` is the phase-1 model browser: one local GGUF plus one recorded Stage 0
+`summary.json`, and a verdict that is allowed to be a decline. It consumes the
+storage bench schema directly — best cold GB/s, implied tok/s, breakeven batch,
+and the fingerprint — and compares the best cold read against the locked/best
+resident path for the same model, quant, and batch. The pre-registered rule is
+unchanged: storage must beat that path with margin; the hard decline is below
+the path at batch 1. The verdict says so and explains why. A bandwidth number is a theoretical throughput estimate, not
+a measured batched path; unless a real batched path is measured later, the
+verdict keeps resident/host as the only measured option and does not promise
+storage-mediated inference. The first recorded example is the 0.5B Q4_K_M:
+P510 cold 2.862 GB/s gives 5.90 tok/s at batch 1 against the locked 75 tok/s
+baseline, requires 36.409 GB/s at batch 1, and has a theoretical linear-batching
+breakeven at batch 12.72 (integer 13) — so it declines at batch 1.
+
+Phase 2 is deferred until these tier numbers exist: HF/local model listing,
+search by size/arch/quant/license, headroom and supported-quant filters, and a
+one-click plan/bench action. `browse` is intentionally single-model and
+read-only for now; it consumes the same probe → tiers → plan pipeline for the
+resident/host side but does not execute it.
+
+The recorded 0.5B report is outside the repo at
+`../runs/storage_bench/20261212/browser-05b.json`; the Stage 0 source is the
+sibling `summary.json`.
 
 Together these are the planning layer for the "pool the model in system RAM, use
 the GPU as an accelerator" case: the GPU does not need to hold the model, only
